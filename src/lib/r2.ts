@@ -31,6 +31,9 @@ function r2() {
     region: "auto",
     endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
     credentials: { accessKeyId, secretAccessKey },
+    // https://<account>.r2.cloudflarestorage.com/<bucket>/<key>: one subdomain level, which R2's
+    // certificate always covers (bucket-as-subdomain addresses can fail the TLS check).
+    forcePathStyle: true,
     // Newer AWS SDKs add checksum headers to every request; R2 presigned browser uploads break with them.
     requestChecksumCalculation: "WHEN_REQUIRED",
     responseChecksumValidation: "WHEN_REQUIRED",
@@ -126,31 +129,54 @@ export async function deletePrefix(prefix: string) {
  */
 export async function checkStorage(): Promise<{ ok: true } | { ok: false; problem: string }> {
   if (!r2Configured) return { ok: false, problem: "The R2 settings are missing in Vercel." };
+  if (!/^[0-9a-f]{32}$/i.test(accountId)) {
+    return {
+      ok: false,
+      problem: `R2_ACCOUNT_ID in Vercel should be the 32-character account ID (numbers and letters a–f). The current value is ${accountId.length} characters long.`,
+    };
+  }
   const Key = `_storage-check/${crypto.randomUUID()}.txt`;
   try {
     await r2().send(new PutObjectCommand({ Bucket: bucket, Key, Body: "ok", ContentType: "text/plain" }));
     await r2().send(new DeleteObjectCommand({ Bucket: bucket, Key })).catch(() => undefined);
     return { ok: true };
   } catch (error) {
-    const e = error as { name?: string; code?: string; message?: string; cause?: { code?: string } };
-    const code = e.name ?? e.code ?? "";
-    const network = [e.code, e.cause?.code].some((c) => c === "ENOTFOUND" || c === "EAI_AGAIN");
-    if (network || /getaddrinfo|ENOTFOUND/i.test(e.message ?? "")) {
-      return { ok: false, problem: "R2_ACCOUNT_ID in Vercel isn't a valid Cloudflare account ID. Use the 32-character ID from the R2 overview page." };
+    const e = error as {
+      name?: string;
+      code?: string;
+      message?: string;
+      cause?: { code?: string; message?: string };
+      $metadata?: { httpStatusCode?: number };
+    };
+    console.error("R2 storage check failed", error);
+    const name = e.name ?? "";
+    const codes = [e.code, e.cause?.code].filter(Boolean).join(" ");
+    const text = `${e.message ?? ""} ${e.cause?.message ?? ""}`;
+
+    if (/ENOTFOUND|EAI_AGAIN/.test(codes) || /getaddrinfo|ENOTFOUND/i.test(text)) {
+      return { ok: false, problem: "R2_ACCOUNT_ID in Vercel doesn't match a Cloudflare account. Copy the Account ID from the R2 overview page again." };
     }
-    if (code === "NoSuchBucket") {
+    if (name === "NoSuchBucket") {
       return { ok: false, problem: `There's no bucket named "${bucket}" in that Cloudflare account. Make R2_BUCKET in Vercel match the bucket name exactly.` };
     }
-    if (code === "InvalidAccessKeyId") {
+    if (name === "InvalidAccessKeyId") {
       return { ok: false, problem: "R2_ACCESS_KEY_ID in Vercel isn't recognised. Copy the Access Key ID from your R2 API token again." };
     }
-    if (code === "SignatureDoesNotMatch") {
+    if (name === "SignatureDoesNotMatch") {
       return { ok: false, problem: "R2_SECRET_ACCESS_KEY in Vercel doesn't match the access key. Cloudflare only shows the secret once, so create a new R2 API token and update both keys." };
     }
-    if (code === "AccessDenied" || code === "Unauthorized" || code === "Forbidden") {
+    if (name === "AccessDenied" || name === "Unauthorized" || name === "Forbidden") {
       return { ok: false, problem: "The R2 API token can't write to this bucket. Give it Object Read & Write access to the bucket." };
     }
-    return { ok: false, problem: `Storage rejected a test upload (${code || "unknown error"}).` };
+    const detail = [
+      name,
+      codes,
+      e.$metadata?.httpStatusCode ? `HTTP ${e.$metadata.httpStatusCode}` : "",
+      text.trim().slice(0, 200),
+    ]
+      .filter(Boolean)
+      .join(" | ");
+    return { ok: false, problem: `Storage rejected a test upload: ${detail || "unknown error"}` };
   }
 }
 
