@@ -147,24 +147,36 @@ export function GalleryView(props: Props) {
 
   return (
     <>
-      <section className="relative h-[100svh] min-h-[480px] overflow-hidden bg-darkroom text-white">
-        {cover?.webUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element -- signed R2 link
-          <img src={cover.webUrl} alt="" className="develop absolute inset-0 h-full w-full object-cover" />
-        ) : null}
-        <div className="absolute inset-0 bg-linear-to-t from-black/70 via-black/15 to-transparent" />
-        <div className="rise on-dark absolute inset-x-0 bottom-0 px-6 pb-10 sm:px-12 sm:pb-14">
-          <p className="text-sm text-white/80">{studioName}</p>
-          <h1 className="mt-3 max-w-[16ch] font-display text-[clamp(2.75rem,8vw,6.5rem)] leading-[0.92] tracking-[-0.025em]">
-            {title}
-          </h1>
-          {date ? <p className="mt-4 text-white/80">{date}</p> : null}
-          <a
-            href="#photos"
-            className="mt-8 inline-block border border-white/70 px-5 py-2.5 text-sm hover:bg-white hover:text-ink"
-          >
-            View gallery
-          </a>
+      {/* Calm backdrop with the cover shown whole, like a print on a wall, instead of cropped to fill the screen. */}
+      <section className="relative min-h-[100svh] overflow-hidden bg-paper">
+        {/* eslint-disable-next-line @next/next/no-img-element -- static backdrop, already sized */}
+        <img src="/gallery-backdrop.jpg" alt="" fetchPriority="high" className="absolute inset-0 h-full w-full object-cover" />
+        <div className="relative flex min-h-[100svh] flex-col justify-end gap-10 px-6 pt-10 pb-10 sm:px-12 sm:pb-14 lg:grid lg:grid-cols-[1fr_1.2fr] lg:items-center lg:gap-16 lg:py-16">
+          {cover?.webUrl ? (
+            <div className="flex flex-1 items-center justify-center lg:order-2 lg:justify-end">
+              {/* eslint-disable-next-line @next/next/no-img-element -- signed R2 link */}
+              <img
+                src={cover.webUrl}
+                alt=""
+                width={cover.width ?? undefined}
+                height={cover.height ?? undefined}
+                className="develop h-auto max-h-[46svh] w-auto max-w-full border-[8px] border-white shadow-[0_28px_60px_-24px_rgba(36,38,42,0.45)] sm:border-[10px] lg:max-h-[74svh]"
+              />
+            </div>
+          ) : null}
+          <div className="rise lg:order-1 lg:self-end lg:pb-4">
+            <p className="text-sm text-ink/70">{studioName}</p>
+            <h1 className="mt-3 max-w-[14ch] font-display text-[clamp(2.75rem,7vw,6rem)] leading-[0.92] tracking-[-0.025em]">
+              {title}
+            </h1>
+            {date ? <p className="mt-4 text-ink/70">{date}</p> : null}
+            <a
+              href="#photos"
+              className="mt-8 inline-block border border-ink/70 px-5 py-2.5 text-sm hover:bg-ink hover:text-white"
+            >
+              View gallery
+            </a>
+          </div>
         </div>
       </section>
 

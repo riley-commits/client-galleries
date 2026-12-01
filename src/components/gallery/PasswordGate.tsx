@@ -37,10 +37,16 @@ export function PasswordGate({ slug, title, date, studioName, coverUrl }: Props)
 
   return (
     <main className="grid min-h-[100svh] lg:grid-cols-[1.5fr_1fr]">
-      <div className="relative h-[42svh] overflow-hidden bg-darkroom lg:h-auto">
+      <div className="relative flex min-h-[42svh] items-center justify-center overflow-hidden bg-paper p-8 lg:min-h-[100svh] lg:p-16">
+        {/* eslint-disable-next-line @next/next/no-img-element -- static backdrop, already sized */}
+        <img src="/gallery-backdrop.jpg" alt="" fetchPriority="high" className="absolute inset-0 h-full w-full object-cover" />
         {coverUrl ? (
           // eslint-disable-next-line @next/next/no-img-element -- signed R2 link
-          <img src={coverUrl} alt="" className="develop absolute inset-0 h-full w-full object-cover" />
+          <img
+            src={coverUrl}
+            alt=""
+            className="develop relative max-h-[32svh] w-auto max-w-full border-[8px] border-white shadow-[0_28px_60px_-24px_rgba(36,38,42,0.45)] lg:max-h-[72svh] lg:border-[10px]"
+          />
         ) : null}
       </div>
       <section className="flex flex-col justify-center px-6 py-12 sm:px-14">
