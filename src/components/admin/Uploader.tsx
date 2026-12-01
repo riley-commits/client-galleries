@@ -16,6 +16,7 @@ type Props = {
 
 const ACCEPT = Object.keys(ORIGINAL_TYPES);
 const PARALLEL = 3;
+const UNREACHABLE = "storage-unreachable";
 
 export function Uploader({ galleryId, existingNames, onUploaded }: Props) {
   const [items, setItems] = useState<Item[]>([]);
@@ -23,6 +24,16 @@ export function Uploader({ galleryId, existingNames, onUploaded }: Props) {
   const [dragging, setDragging] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const running = useRef(false);
+  const diagnosis = useRef<Promise<string> | null>(null);
+
+  // When the browser can't reach storage, ask the server which setting is wrong (once per batch).
+  function diagnose() {
+    diagnosis.current ??= fetch("/api/admin/storage-check", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((body) => (body?.message as string) ?? "Storage couldn't be reached.")
+      .catch(() => "Storage couldn't be reached. Check your connection and try again.");
+    return diagnosis.current;
+  }
 
   const update = (id: string, patch: Partial<Item>) =>
     setItems((list) => list.map((item) => (item.id === id ? { ...item, ...patch } : item)));
@@ -67,10 +78,9 @@ export function Uploader({ galleryId, existingNames, onUploaded }: Props) {
       update(item.id, { status: "done" });
       return true;
     } catch (error) {
-      update(item.id, {
-        status: "failed",
-        error: error instanceof Error ? error.message : "Upload failed.",
-      });
+      let message = error instanceof Error ? error.message : "Upload failed.";
+      if (message === UNREACHABLE) message = await diagnose();
+      update(item.id, { status: "failed", error: message });
       return false;
     }
   }
@@ -78,6 +88,7 @@ export function Uploader({ galleryId, existingNames, onUploaded }: Props) {
   async function run(queue: Item[]) {
     if (running.current || queue.length === 0) return;
     running.current = true;
+    diagnosis.current = null;
     const pending = [...queue];
     const succeeded: Item[] = [];
     await Promise.all(
@@ -203,7 +214,7 @@ async function put(url: string, body: Blob, contentType: string) {
     body,
     headers: { "Content-Type": contentType, "Cache-Control": UPLOAD_CACHE_CONTROL },
   }).catch(() => {
-    throw new Error("Storage couldn't be reached. Check the R2 bucket's CORS policy lists this site.");
+    throw new Error(UNREACHABLE);
   });
   if (!response.ok) {
     throw new Error(

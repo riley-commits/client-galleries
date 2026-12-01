@@ -10,10 +10,12 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { UPLOAD_CACHE_CONTROL } from "@/lib/util";
 
-const accountId = process.env.R2_ACCOUNT_ID ?? "";
-const accessKeyId = process.env.R2_ACCESS_KEY_ID ?? "";
-const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY ?? "";
-const bucket = process.env.R2_BUCKET ?? "";
+// Trim pasted values, and accept the full endpoint URL where only the 32-character account ID belongs.
+const rawAccountId = (process.env.R2_ACCOUNT_ID ?? "").trim();
+const accountId = rawAccountId.match(/[0-9a-f]{32}/i)?.[0] ?? rawAccountId;
+const accessKeyId = (process.env.R2_ACCESS_KEY_ID ?? "").trim();
+const secretAccessKey = (process.env.R2_SECRET_ACCESS_KEY ?? "").trim();
+const bucket = (process.env.R2_BUCKET ?? "").trim();
 
 export const r2Configured = Boolean(accountId && accessKeyId && secretAccessKey && bucket);
 
@@ -116,6 +118,40 @@ export async function deletePrefix(prefix: string) {
     await deleteKeys((page.Contents ?? []).map((o) => o.Key ?? ""));
     token = page.IsTruncated ? page.NextContinuationToken : undefined;
   } while (token);
+}
+
+/**
+ * Writes and deletes a tiny file from the server, where CORS doesn't apply, to pin down which
+ * storage setting is wrong when browser uploads fail.
+ */
+export async function checkStorage(): Promise<{ ok: true } | { ok: false; problem: string }> {
+  if (!r2Configured) return { ok: false, problem: "The R2 settings are missing in Vercel." };
+  const Key = `_storage-check/${crypto.randomUUID()}.txt`;
+  try {
+    await r2().send(new PutObjectCommand({ Bucket: bucket, Key, Body: "ok", ContentType: "text/plain" }));
+    await r2().send(new DeleteObjectCommand({ Bucket: bucket, Key })).catch(() => undefined);
+    return { ok: true };
+  } catch (error) {
+    const e = error as { name?: string; code?: string; message?: string; cause?: { code?: string } };
+    const code = e.name ?? e.code ?? "";
+    const network = [e.code, e.cause?.code].some((c) => c === "ENOTFOUND" || c === "EAI_AGAIN");
+    if (network || /getaddrinfo|ENOTFOUND/i.test(e.message ?? "")) {
+      return { ok: false, problem: "R2_ACCOUNT_ID in Vercel isn't a valid Cloudflare account ID. Use the 32-character ID from the R2 overview page." };
+    }
+    if (code === "NoSuchBucket") {
+      return { ok: false, problem: `There's no bucket named "${bucket}" in that Cloudflare account. Make R2_BUCKET in Vercel match the bucket name exactly.` };
+    }
+    if (code === "InvalidAccessKeyId") {
+      return { ok: false, problem: "R2_ACCESS_KEY_ID in Vercel isn't recognised. Copy the Access Key ID from your R2 API token again." };
+    }
+    if (code === "SignatureDoesNotMatch") {
+      return { ok: false, problem: "R2_SECRET_ACCESS_KEY in Vercel doesn't match the access key. Cloudflare only shows the secret once, so create a new R2 API token and update both keys." };
+    }
+    if (code === "AccessDenied" || code === "Unauthorized" || code === "Forbidden") {
+      return { ok: false, problem: "The R2 API token can't write to this bucket. Give it Object Read & Write access to the bucket." };
+    }
+    return { ok: false, problem: `Storage rejected a test upload (${code || "unknown error"}).` };
+  }
 }
 
 function contentDisposition(filename: string) {
