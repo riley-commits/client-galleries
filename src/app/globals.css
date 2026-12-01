@@ -1,26 +1,93 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  --font-display: "Newsreader Variable", "Iowan Old Style", Georgia, serif;
+  --font-sans: "Schibsted Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+
+  /* Gallery wall: the photographs carry the colour, the interface stays out of the way. */
+  --color-wall: #ffffff;
+  --color-paper: #f4f4f2;
+  --color-ink: #24262a;
+  --color-silver: #767b83;
+  --color-rule: #e1e2e4;
+  /* China-marker red: used only to mark a client's picks, like circling frames on a contact sheet. */
+  --color-marker: #c8312b;
+  --color-darkroom: #131415;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-feature-settings: "kern", "liga";
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+
+.on-dark :focus-visible {
+  outline-color: #fff;
+}
+
+::selection {
+  background: var(--color-ink);
+  color: #fff;
+}
+
+/* Justified photo rows without JavaScript: each frame grows by its aspect ratio. */
+.frames {
+  --row-h: 150px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+@media (min-width: 640px) {
+  .frames {
+    --row-h: 220px;
+  }
+}
+@media (min-width: 1024px) {
+  .frames {
+    --row-h: 280px;
+  }
+}
+.frames::after {
+  content: "";
+  flex-grow: 999999;
+}
+
+@keyframes develop {
+  from {
+    opacity: 0;
+    filter: brightness(1.6) contrast(0.7);
+  }
+  to {
+    opacity: 1;
+    filter: none;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.develop {
+  animation: develop 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.rise {
+  animation: rise 0.9s 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .develop,
+  .rise {
+    animation: none;
+  }
 }
