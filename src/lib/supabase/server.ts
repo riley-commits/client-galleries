@@ -6,8 +6,10 @@ import { SUPABASE_KEY, SUPABASE_URL, assertSupabaseEnv } from "@/lib/env";
 
 /** Supabase client acting as the signed-in photographer (reads the session cookie). */
 export async function serverSupabase() {
-  assertSupabaseEnv();
+  // Read cookies first: it marks the page as request-time, so a missing setting
+  // shows an error when the page is visited instead of failing the whole build.
   const cookieStore = await cookies();
+  assertSupabaseEnv();
   return createServerClient(SUPABASE_URL, SUPABASE_KEY, {
     cookies: {
       getAll() {
